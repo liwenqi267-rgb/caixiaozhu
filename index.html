@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>财小助 · 班级经费报销智能体</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    background: #e9edf3;
+    display: flex; justify-content: center; align-items: center;
+    height: 100vh; color: #1f2937;
+  }
+  .app {
+    width: 980px; max-width: 96vw; height: 90vh;
+    background: #f3f5f8; border-radius: 18px; overflow: hidden;
+    box-shadow: 0 18px 50px rgba(15, 35, 60, .18);
+    display: flex; flex-direction: column;
+  }
+  header {
+    background: #fff; border-bottom: 1px solid #e5e9f0;
+    padding: 12px 20px; display: flex; align-items: center; gap: 12px;
+  }
+  .avatar {
+    width: 46px; height: 46px; border-radius: 50%; background: #15395b;
+    color: #fff; font-weight: 700; font-size: 20px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .who { display: flex; flex-direction: column; gap: 2px; }
+  .who b { font-size: 17px; color: #15395b; }
+  .who span { font-size: 12px; color: #6c7889; }
+  header .spacer { flex: 1; }
+  header button {
+    border: 1px solid #d9e2ec; background: #fff; color: #15395b;
+    padding: 6px 12px; border-radius: 16px; font-size: 12px; cursor: pointer;
+  }
+  header button:hover { background: #eef3f9; }
+  .body { flex: 1; display: flex; min-height: 0; }
+  .chat { flex: 1; overflow-y: auto; padding: 20px 24px; }
+  .side {
+    width: 270px; background: #fff; border-left: 1px solid #e5e9f0;
+    padding: 14px; overflow-y: auto; font-size: 12px; color: #4b5563;
+  }
+  .side h4 { font-size: 12px; color: #15395b; margin: 10px 0 6px; letter-spacing: .5px; }
+  .side .item { padding: 6px 8px; border-radius: 8px; background: #f5f8fb; margin-bottom: 6px; line-height: 1.5; }
+  .side .item b { color: #2e6da4; }
+  .msg { display: flex; margin-bottom: 16px; }
+  .msg.user { justify-content: flex-end; }
+  .bubble {
+    max-width: 78%; padding: 12px 16px; border-radius: 16px;
+    line-height: 1.65; font-size: 14px; white-space: pre-wrap; word-break: break-word;
+  }
+  .assistant .bubble { background: #fff; border: 1px solid #e9edf2; color: #1f2937; border-top-left-radius: 6px; }
+  .user .bubble { background: #2e6da4; color: #fff; border-top-right-radius: 6px; }
+  .tool {
+    text-align: center; color: #7b8794; font-size: 12px; margin: 8px 0 16px;
+  }
+  .tool span { background: #e8f0f9; border: 1px solid #b4cde6; color: #2e6da4; padding: 4px 10px; border-radius: 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 20px 10px; }
+  .chips button {
+    border: 1px solid #b4cde6; background: #e8f0f9; color: #2e6da4;
+    padding: 7px 14px; border-radius: 18px; font-size: 13px; cursor: pointer;
+  }
+  .chips button:hover { background: #dcebf8; }
+  .bar { display: flex; gap: 10px; padding: 12px 20px 16px; background: #fff; border-top: 1px solid #e5e9f0; }
+  .bar input {
+    flex: 1; border: 1px solid #d9e2ec; border-radius: 22px; padding: 11px 16px;
+    font-size: 14px; outline: none; background: #f7f9fc;
+  }
+  .bar input:focus { border-color: #2e6da4; background: #fff; }
+  .bar button {
+    width: 46px; height: 46px; border: 0; border-radius: 50%;
+    background: #2e6da4; color: #fff; font-size: 18px; cursor: pointer;
+  }
+  .bar button:hover { background: #245a88; }
+  .foot { text-align: center; font-size: 11px; color: #9aa4b1; padding-bottom: 8px; background: #fff; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="avatar">财</div>
+    <div class="who"><b>财小助</b><span>在线 · 报销助手 · 本地知识库 + 规则引擎</span></div>
+    <div class="spacer"></div>
+    <button id="btnReset">重置对话</button>
+    <button id="btnKb">知识库</button>
+  </header>
+  <div class="body">
+    <div class="chat" id="chat"></div>
+    <aside class="side">
+      <h4>工具调用日志</h4>
+      <div id="toolLog"><div class="item">暂无调用</div></div>
+      <h4>报销台账</h4>
+      <div id="ledger"><div class="item">暂无记录</div></div>
+    </aside>
+  </div>
+  <div class="chips" id="chips"></div>
+  <div class="bar">
+    <input id="input" placeholder="输入消息…" autocomplete="off">
+    <button id="send">→</button>
+  </div>
+  <div class="foot">本地规则 + 知识库检索驱动 · 无需联网 · 预审结果仅供参考，以财务处审核为准</div>
+</div>
+
+<script>
+/* ================= 知识库 ================= */
+const KB = [
+  {id:'B-01', t:'可报销范围', k:['能报','范围','报销','场地','物料','交通','打印','活动'],
+   c:'班级、社团组织的学生活动，可报销场地、物料、交通、打印等直接支出；餐饮酒水、个人消费、无发票支出不予报销。'},
+  {id:'B-02', t:'活动经费上限', k:['上限','标准','人均','预算','多少钱','超'],
+   c:'单次学生活动经费一般不超过 3000 元；人均标准约 50 元/天（含场地与物料）。'},
+  {id:'B-03', t:'审批权限', k:['审批','权限','签字','老师'],
+   c:'500 元以内由指导老师审批；500—3000 元需学院审批；超过 3000 元需报财务处专项审批。'},
+  {id:'F-01', t:'发票抬头', k:['抬头','学校','发票'],
+   c:'发票抬头须为学校全称“湛江科技学院”，简称或简称加后缀均需重开。'},
+  {id:'F-02', t:'发票税号', k:['税号','识别号','税'],
+   c:'发票税号（纳税人识别号）必须填写；缺失时请商家补开并盖章，或作废重开。'},
+  {id:'F-03', t:'发票明细', k:['明细','品名','办公用品','数量','单价'],
+   c:'发票明细须列明品名、数量、单价、金额，且与实际支出一致；开“办公用品”的需附购物清单。'},
+  {id:'F-04', t:'开票日期', k:['日期','时间','开票'],
+   c:'发票日期应在活动周期内，且不早于活动开始前 30 天。'},
+  {id:'P-01', t:'审批流程', k:['流程','审批','到账','多久','签字'],
+   c:'流程：填写申请单 → 指导老师签字 → 学院审批 → 财务处审核 → 打款；材料齐全一般 5—10 个工作日到账。'},
+  {id:'P-02', t:'必备材料', k:['材料','清单','准备','签到','照片'],
+   c:'申请单、发票、活动签到表、活动照片；金额较大时还需附活动方案。'},
+  {id:'Q-01', t:'奶茶零食能报吗', k:['奶茶','零食','餐饮','聚餐','吃饭'],
+   c:'餐饮酒水、奶茶零食属于不予报销范围，可用班费结余或自筹解决。'},
+  {id:'Q-02', t:'打印费能报吗', k:['打印','复印','宣传'],
+   c:'与活动直接相关的打印、复印、横幅制作可以报销，需附明细与实物照片。'}
+];
+
+/* ================= 状态 ================= */
+const state = {
+  slots: { activity:null, amount:null, invoice:null, header:null, taxid:null, detail:null, date:null },
+  lastBudget: null,
+  ledger: [],
+  tools: []
+};
+
+/* ================= 界面 ================= */
+const chatEl = document.getElementById('chat');
+const toolLogEl = document.getElementById('toolLog');
+const ledgerEl = document.getElementById('ledger');
+const chipsEl = document.getElementById('chips');
+const inputEl = document.getElementById('input');
+
+function scrollBottom(){ chatEl.scrollTop = chatEl.scrollHeight; }
+
+function addMsg(role, text){
+  const d = document.createElement('div');
+  d.className = 'msg ' + role;
+  const b = document.createElement('div');
+  b.className = 'bubble';
+  b.textContent = text;
+  d.appendChild(b);
+  chatEl.appendChild(d);
+  scrollBottom();
+}
+
+function addTool(desc){
+  const d = document.createElement('div');
+  d.className = 'tool';
+  const s = document.createElement('span');
+  s.textContent = '⚙ 工具调用：' + desc;
+  d.appendChild(s);
+  chatEl.appendChild(d);
+  state.tools.unshift(desc);
+  if (state.tools.length > 6) state.tools.pop();
+  renderTools();
+  scrollBottom();
+}
+
+function renderTools(){
+  if (!state.tools.length){ toolLogEl.innerHTML = '<div class="item">暂无调用</div>'; return; }
+  toolLogEl.innerHTML = state.tools.map(t => '<div class="item">⚙ ' + t + '</div>').join('');
+}
+
+function renderLedger(){
+  if (!state.ledger.length){ ledgerEl.innerHTML = '<div class="item">暂无记录</div>'; return; }
+  ledgerEl.innerHTML = state.ledger.slice(0, 6).map(r =>
+    '<div class="item"><b>' + r.time + '</b><br>' + r.activity + ' · ' + r.amount + ' 元<br>' + r.result + '</div>').join('');
+}
+
+function addChips(list){
+  chipsEl.innerHTML = '';
+  list.forEach(t => {
+    const b = document.createElement('button');
+    b.textContent = t;
+    b.onclick = () => { send(t); };
+    chipsEl.appendChild(b);
+  });
+}
+
+/* ================= 知识检索 ================= */
+function searchKB(text){
+  const scored = KB.map(item => {
+    let score = 0;
+    item.k.forEach(k => { if (text.indexOf(k) >= 0) score += 2; });
+    if (text.indexOf(item.t) >= 0) score += 3;
+    return { item, score };
+  }).filter(x => x.score > 0).sort((a,b) => b.score - a.score);
+  return scored.slice(0, 2).map(x => x.item);
+}
+
+function kbAnswer(text){
+  const hits = searchKB(text);
+  addTool('知识库检索（关键词匹配，命中 ' + hits.length + ' 条）');
+  if (!hits.length){
+    return '暂未查到相关规定，建议咨询学院财务老师。\n（回复“团建报销要哪些材料”可查看常见问题）';
+  }
+  const h = hits[0];
+  let out = '结论：' + h.c + '\n依据：' + h.id + ' ' + h.t + '。';
+  if (hits.length > 1) out += '\n补充：' + hits[1].id + ' ' + hits[1].t + '——' + hits[1].c;
+  out += '\n预审结果仅供参考，最终以财务处审核为准。';
+  return out;
+}
+
+/* ================= 报销预审（工作流） ================= */
+function mergeSlots(text, slots){
+  const num = text.match(/(\d+(?:\.\d+)?)\s*(?:元|块)?/);
+  if (num && !slots.amount) slots.amount = parseFloat(num[1]);
+
+  if (!slots.activity){
+    const acts = ['团建','聚餐','比赛','讲座','迎新','素拓','志愿','社会实践','班会','联欢'];
+    for (const a of acts) if (text.indexOf(a) >= 0){ slots.activity = a; break; }
+    if (!slots.activity && /活动/.test(text)) slots.activity = '班级活动';
+  }
+
+  if (/发票|票/.test(text)){
+    if (/没发票|没有发票|无发票|没票/.test(text)) slots.invoice = 'no';
+    else if (/发票有|有发票|开了发票|有票/.test(text)) slots.invoice = 'yes';
+  }
+  if (/抬头/.test(text)){
+    if (/学校/.test(text)) slots.header = 'yes';
+    if (/不是学校|个人|开成个人/.test(text)) slots.header = 'no';
+  }
+  if (/税号/.test(text)){
+    if (/没写|没有|缺|未填/.test(text)) slots.taxid = 'missing';
+    else if (/写了|有税号|填了/.test(text)) slots.taxid = 'ok';
+  }
+  if (/明细/.test(text)){
+    if (/没有|缺|没写/.test(text)) slots.detail = 'missing';
+    else if (/有|列了|写了/.test(text)) slots.detail = 'ok';
+  }
+  return slots;
+}
+
+function missingQuestions(s){
+  const qs = [];
+  if (!s.activity) qs.push('这笔钱花在什么活动上');
+  if (!s.amount) qs.push('金额是多少');
+  if (!s.invoice) qs.push('发票开了吗');
+  if (s.invoice === 'yes' && !s.header) qs.push('发票抬头是不是学校全称');
+  if (s.invoice === 'yes' && !s.taxid) qs.push('税号填了吗');
+  if (!s.detail && s.invoice === 'yes') qs.push('发票明细写得清楚吗（品名、数量、单价）');
+  return qs.slice(0, 2);
+}
+
+function reviewFlow(text){
+  const s = state.slots;
+  mergeSlots(text, s);
+  const qs = missingQuestions(s);
+  if (qs.length){
+    addTool('槽位检查（已收集 ' + Object.keys(s).filter(k=>s[k]).length + ' 项）');
+    return '好的，帮你预审。先确认' + (qs.length > 1 ? '两件事：' : '一下：') +
+           '\n1）' + qs[0] + '？' +
+           (qs[1] ? '\n2）' + qs[1] + '？' : '');
+  }
+  // 规则校验
+  addTool('规则校验：金额上限 / 发要素 / 明细一致性');
+  const problems = [];
+  const reasons = [];
+  if (s.amount > 3000){ problems.push('金额超过单次活动上限 3000 元'); reasons.push('B-02'); }
+  if (s.taxid === 'missing'){ problems.push('发票税号缺失'); reasons.push('F-02'); }
+  if (s.header === 'no'){ problems.push('发票抬头不是学校全称'); reasons.push('F-01'); }
+  if (s.detail === 'missing'){ problems.push('发票明细不完整'); reasons.push('F-03'); }
+  const ids = Array.from(new Set(reasons));
+  let conclusion = problems.length ? '结论：可以报，但需要先补齐材料。' : '结论：材料基本齐全，可以提交报销。';
+  if (s.amount > 3000) conclusion = '结论：金额超出单次活动上限，需专项审批。';
+  const list = problems.length ? problems.map((p,i) => (i+1) + '）' + p).join('\n') : '无明显缺项';
+  const out = conclusion + '\n问题清单：' + list +
+    '\n依据：' + (ids.length ? ids.join('、') + ' 条款' : 'B-01、P-02') +
+    '\n下一步：' + (problems.length ? '按清单补齐后重新预审，或让商家重开/补开。' : '打印材料，交指导老师签字。') +
+    '\n预审结果仅供参考，最终以财务处审核为准。';
+  state.ledger.unshift({ time: new Date().toLocaleString('zh-CN', {month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}),
+    activity: s.activity, amount: s.amount, result: problems.length ? '待补齐（' + problems.length + '项）' : '通过' });
+  renderLedger();
+  state.slots = { activity:null, amount:null, invoice:null, header:null, taxid:null, detail:null, date:null };
+  return out;
+}
+
+/* ================= 预算测算（工具） ================= */
+function budgetFlow(text){
+  let people = state.lastBudget ? state.lastBudget.people : null;
+  let days = state.lastBudget ? state.lastBudget.days : 1;
+  const p = text.match(/(\d+)\s*人/);
+  if (p) people = parseInt(p[1], 10);
+  const d = text.match(/(\d+)\s*天/);
+  if (d) days = parseInt(d[1], 10);
+  const meal = /饭|餐|加一顿|加个餐|吃饭/.test(text);
+  if (!people){
+    return '告诉我人数和天数，我来算。比如：“40 人一天的活动预算”。';
+  }
+  addTool('代码计算器：' + people + ' 人 × ' + days + ' 天' + (meal ? '（含餐费）' : ''));
+  const per = 50, mealPer = 30;
+  const base = people * per * days;
+  const parts = [['场地', Math.round(base*0.30)], ['物料', Math.round(base*0.25)], ['交通', Math.round(base*0.35)], ['其他', Math.round(base*0.10)]];
+  let total = parts.reduce((a,b) => a + b[1], 0);
+  let out = '按学院标准测算（人均 ' + per + ' 元/天）：\n' + people + ' × ' + per + (days>1 ? ' × ' + days : '') + ' = ' + base + ' 元\n';
+  out += '明细：' + parts.map(x => x[0] + ' ' + x[1]).join('、') + '\n';
+  if (meal){
+    const mealSum = people * mealPer;
+    total += mealSum;
+    out += '餐费：' + people + ' × ' + mealPer + ' = ' + mealSum + ' 元（合计 ' + total + ' 元）\n';
+  }
+  out += '上限：单次活动 3000 元，' + (total > 3000 ? '超出 ' + (total - 3000) + ' 元。' : '未超限。') + '\n';
+  if (total > 3000){
+    out += '建议：压缩物料或交通约 150—200 元，或申请专项审批。';
+  } else {
+    out += '提示：若含餐费，需另附用餐清单。';
+  }
+  state.lastBudget = { people: people, days: days };
+  return out;
+}
+
+/* ================= 主流程 ================= */
+function send(text){
+  text = (text || '').trim();
+  if (!text) return;
+  addMsg('user', text);
+  inputEl.value = '';
+  const inProgress = Object.keys(state.slots).some(k => state.slots[k]);
+  const isQuestion = /怎么|如何|能不能|可以吗|是什么|哪些|吗|？|\?/.test(text);
+  const hasAmount = /\d+\s*(元|块)/.test(text);
+  const isReviewIntent = /报销|预审/.test(text) ||
+      (hasAmount && /活动|团建|聚餐|比赛|讲座|迎新|素拓|志愿|发票|抬头|税号|明细/.test(text));
+
+  let reply;
+  if (/^(你好|hi|hello|在吗|您好)/i.test(text)){
+    reply = '你好，我是财小助，班级和社团的报销问题都可以问我：\n1）政策问答 2）材料预审 3）预算测算 4）流程指引\n点击下面的快捷指令，或直接把情况告诉我。';
+  } else if (/预算|算一下|多少钱够/.test(text) || (state.lastBudget && /再加|加一顿|加个餐|吃饭/.test(text))) {
+    reply = budgetFlow(text);
+  } else if (/材料|清单|准备什么|签到/.test(text)) {
+    reply = kbAnswer('材料 清单');
+  } else if (inProgress && !isQuestion) {
+    reply = reviewFlow(text);
+  } else if (isReviewIntent && !isQuestion) {
+    reply = reviewFlow(text);
+  } else if (/流程|审批|到账|多久|签字/.test(text)) {
+    reply = kbAnswer('流程 审批');
+  } else if (/税号|抬头|发票|明细|日期|能报|范围|上限|标准|奶茶|餐饮|打印/.test(text)) {
+    reply = kbAnswer(text);
+  } else {
+    reply = '我可以帮你：\n1）查报销制度 2）预审材料 3）算活动预算 4）说明流程\n你可以直接描述情况，例如“班级团建 860 元，发票抬头是学校，税号没写”。';
+  }
+  addMsg('assistant', reply);
+}
+
+function reset(){
+  state.slots = { activity:null, amount:null, invoice:null, header:null, taxid:null, detail:null, date:null };
+  state.lastBudget = null;
+  chatEl.innerHTML = '';
+  toolLogEl.innerHTML = '<div class="item">暂无调用</div>';
+  state.tools = [];
+  addMsg('assistant', '你好，我是财小助，班级和社团的报销问题都可以问我：\n1）政策问答 2）材料预审 3）预算测算 4）流程指引\n点击下面的快捷指令，或直接把情况告诉我。');
+  addChips(['团建报销要哪些材料？','发票税号怎么填？','帮我算 40 人活动预算','预审一笔报销']);
+}
+
+document.getElementById('send').onclick = () => send(inputEl.value);
+inputEl.addEventListener('keydown', e => { if (e.key === 'Enter') send(inputEl.value); });
+document.getElementById('btnReset').onclick = reset;
+document.getElementById('btnKb').onclick = () => {
+  addMsg('assistant', '知识库共 ' + KB.length + ' 条，涵盖报销范围（B）、发票要求（F）、审批流程（P）与常见问题（Q）。可以问我：“打印费能报吗”“发票抬头怎么开”。');
+};
+
+reset();
+</script>
+</body>
+</html>
